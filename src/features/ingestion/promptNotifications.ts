@@ -1,6 +1,7 @@
 import notifee, { AndroidImportance, Event, EventType } from '@notifee/react-native';
 import { getPromptRepository, getTransactionRepository } from '../../db';
 import type { Category, Transaction } from '../../types';
+import { markTransactionAlreadyAdded } from './duplicateResolution';
 
 export const CATEGORIZE_CHANNEL = 'categorize-spends';
 export const SAVED_CHANNEL = 'saved-confirmations';
@@ -32,7 +33,7 @@ export const showCategorizePrompt = async (transaction: Transaction): Promise<vo
       pressAction: { id: 'default' },
       actions: [
         { title: categories[0], pressAction: { id: `category:${categories[0]}` } },
-        { title: 'More…', pressAction: { id: 'more', launchActivity: 'default' } },
+        { title: 'Already added', pressAction: { id: 'already-added' } },
         { title: 'Not now', pressAction: { id: 'not-now' } },
       ],
     },
@@ -59,5 +60,14 @@ export const handlePromptEvent = async ({ type, detail }: Event): Promise<void> 
     await notifee.cancelNotification(`categorize-${transaction.id}`);
   } else if (actionId === 'not-now') {
     getPromptRepository().markSnoozed(transaction.id);
+  } else if (actionId === 'already-added') {
+    markTransactionAlreadyAdded(transaction.id);
+    await notifee.cancelNotification(`categorize-${transaction.id}`);
+    await notifee.displayNotification({
+      id: `saved-${transaction.id}`,
+      title: 'Marked as already added',
+      body: 'The SMS-imported copy was removed from your ledger.',
+      android: { channelId: SAVED_CHANNEL, autoCancel: true },
+    });
   }
 };

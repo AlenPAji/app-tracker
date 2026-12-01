@@ -21,7 +21,11 @@ export type Category =
   | 'Transport'
   | 'Utilities'
   | 'SMS (UPI)'
-  | 'Other';
+  | 'Other'
+  | 'Salary'
+  | 'Freelance'
+  | 'EMI / Loans'
+  | (string & {});
 
 export interface Transaction {
   id: string;

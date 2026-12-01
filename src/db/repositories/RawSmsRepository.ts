@@ -8,6 +8,23 @@ import { BaseRepository } from './BaseRepository';
 export class RawSmsRepository extends BaseRepository {
   readonly TABLE = 'raw_sms';
 
+  private fromRow(row: Record<string, unknown> | null | undefined): RawSms | null {
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      sender: String(row.sender),
+      body: String(row.body),
+      timestamp: String(row.timestamp),
+      epoch: Number(row.epoch),
+      status: row.status as RawSms['status'],
+      parsedTransactionId: typeof row.parsed_transaction_id === 'string' ? row.parsed_transaction_id : null,
+      normalizedSender: typeof row.normalized_sender === 'string' ? row.normalized_sender : null,
+      bankId: typeof row.bank_id === 'string' ? row.bank_id : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
   // --------------------------------------------------------------------------
   // Create / update
   // --------------------------------------------------------------------------
@@ -53,6 +70,20 @@ export class RawSmsRepository extends BaseRepository {
     });
   }
 
+  existsExact(sender: string, body: string, epoch: number): boolean {
+    return !!this.getFirst<{ id: string }>(
+      `SELECT id FROM ${this.TABLE} WHERE sender = ? AND body = ? AND epoch = ? LIMIT 1`,
+      [sender, body, epoch],
+    );
+  }
+
+  getExact(sender: string, body: string, epoch: number): RawSms | null {
+    return this.fromRow(this.getFirst<Record<string, unknown>>(
+      `SELECT * FROM ${this.TABLE} WHERE sender = ? AND body = ? AND epoch = ? LIMIT 1`,
+      [sender, body, epoch],
+    ));
+  }
+
   updateStatus(id: string, status: RawSms['status'], parsedTransactionId: string | null = null): void {
     this.write((db) => {
       db.run(
@@ -67,8 +98,7 @@ export class RawSmsRepository extends BaseRepository {
   // --------------------------------------------------------------------------
 
   getById(id: string): RawSms | null {
-    const row = this.getFirst<RawSms>(`SELECT * FROM ${this.TABLE} WHERE id = ?`, [id]);
-    return row ?? null;
+    return this.fromRow(this.getFirst<Record<string, unknown>>(`SELECT * FROM ${this.TABLE} WHERE id = ?`, [id]));
   }
 
   getAll(filter?: {
@@ -96,7 +126,9 @@ export class RawSmsRepository extends BaseRepository {
       params.push(new Date(filter.dateTo).getTime());
     }
     const where = parts.length ? `WHERE ${parts.join(' AND ')}` : '';
-    return this.read<RawSms>(`SELECT * FROM ${this.TABLE} ${where} ORDER BY epoch DESC`, params);
+    return this.read<Record<string, unknown>>(`SELECT * FROM ${this.TABLE} ${where} ORDER BY epoch DESC`, params)
+      .map((row) => this.fromRow(row))
+      .filter((row): row is RawSms => row !== null);
   }
 
   getUnparsed(limit: number = 1000): RawSms[] {
@@ -143,6 +175,11 @@ export class RawSmsRepository extends BaseRepository {
   }
 
   getLastProcessedEpoch(): number {
+    const saved = this.getFirst<{ value: string }>(
+      `SELECT value FROM settings WHERE key = 'last_sms_scan'`,
+      [],
+    );
+    if (saved?.value) return Number(saved.value) || 0;
     const row = this.getFirst<{ max_epoch: number }>(
       `SELECT MAX(epoch) as max_epoch FROM ${this.TABLE}`,
       []
@@ -150,9 +187,51 @@ export class RawSmsRepository extends BaseRepository {
     return row?.max_epoch ?? 0;
   }
 
+  getTrackingSinceEpoch(): number | null {
+    const saved = this.getFirst<{ value: string }>(
+      `SELECT value FROM settings WHERE key = 'sms_tracking_since'`,
+      [],
+    )?.value;
+    if (saved === undefined) return null;
+    const epoch = Number(saved);
+    return Number.isFinite(epoch) && epoch > 0 ? epoch : null;
+  }
+
+  setTrackingSinceEpoch(epoch: number): void {
+    this.write((db) => {
+      db.run(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('sms_tracking_since', ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [epoch.toString()],
+      );
+    });
+  }
+
+  getTrackingStartMode(): 'current_month' | 'from_now' | null {
+    const saved = this.getFirst<{ value: string }>(
+      `SELECT value FROM settings WHERE key = 'sms_tracking_mode'`,
+      [],
+    )?.value;
+    return saved === 'current_month' || saved === 'from_now' ? saved : null;
+  }
+
+  setTrackingStartMode(mode: 'current_month' | 'from_now'): void {
+    this.write((db) => {
+      db.run(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('sms_tracking_mode', ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [mode],
+      );
+    });
+  }
+
   setLastProcessedEpoch(epoch: number): void {
     this.write((db) => {
-      db.run(`UPDATE settings SET value = ? WHERE key = 'last_sms_scan'`, [epoch.toString()]);
+      db.run(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('last_sms_scan', ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [epoch.toString()],
+      );
     });
   }
 

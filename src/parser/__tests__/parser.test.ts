@@ -42,6 +42,7 @@ describe('Indian bank and UPI SMS parser', () => {
     ['YESBK account debited by ₹60 at CAFE COFFEE DAY', 'debit', 60, 'CAFE COFFEE DAY'],
     ['PNB: Your account is debited for Rs 7,000 towards rent payment to LANDLORD', 'debit', 7000, 'LANDLORD'],
     ['UPI payment of Rs. 1,234.56 sent to PHONEPE merchant', 'debit', 1234.56, 'PHONEPE merchant'],
+    ['Sent Rs. 350.00 to BOOKSHOP via UPI. Ref No: 123456789012', 'debit', 350, 'BOOKSHOP'],
     ['You have paid INR 45 to METRO using UPI', 'debit', 45, 'METRO'],
     ['Payment successful: ₹999 paid via Google Pay to SPOTIFY', 'debit', 999, 'SPOTIFY'],
     ['Rs. 200 credited to your account from REFUND AMAZON. UPI Ref 444455556666', 'credit', 200, 'REFUND AMAZON'],

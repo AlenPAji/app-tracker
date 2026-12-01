@@ -1,21 +1,15 @@
 /**
- * Base repository providing common SQL operations on top of expo-sqlite.
- * expo-sqlite API (v14):
- *   - create(options) -> Database
- *   - db.write(callback) -> T
- *   - db.read<T>(sql, params) -> T[]
- *   - db.getFirst<T>(sql, params) -> T | undefined
- *   - db.run(sql, params) -> { changes, lastId }
- *   - db.exec(sql) -> void
- *   - db.getAll<T>(sql, params) -> T[]
+ * Base repository providing common operations through the Expo SQLite sync adapter.
  */
 
+import type { SQLiteBindValue } from 'expo-sqlite';
 import { runMigrations } from '../migrations';
+import type { SyncDatabaseAdapter } from '../SyncDatabaseAdapter';
 
 export abstract class BaseRepository {
-  protected db: any; // expo-sqlite Database instance
+  protected db: SyncDatabaseAdapter;
 
-  constructor(db: any) {
+  constructor(db: SyncDatabaseAdapter) {
     this.db = db;
     runMigrations(db);
   }
@@ -24,19 +18,19 @@ export abstract class BaseRepository {
   // Core wrappers
   // --------------------------------------------------------------------------
 
-  protected write<T>(fn: (db: any) => T): T {
+  protected write<T>(fn: (db: SyncDatabaseAdapter) => T): T {
     return this.db.write(fn);
   }
 
-  protected read<T>(sql: string, params?: any[]): T[] {
+  protected read<T>(sql: string, params?: SQLiteBindValue[]): T[] {
     return this.db.read(sql, params ?? []) as T[];
   }
 
-  protected getFirst<T>(sql: string, params?: any[]): T | undefined {
+  protected getFirst<T>(sql: string, params?: SQLiteBindValue[]): T | undefined {
     return this.db.getFirst(sql, params ?? []) as T | undefined;
   }
 
-  protected run(sql: string, params?: any[]): { changes: number; lastId: number } {
+  protected run(sql: string, params?: SQLiteBindValue[]): { changes: number; lastId: number } {
     return this.db.run(sql, params ?? []);
   }
 
@@ -84,38 +78,4 @@ export abstract class BaseRepository {
     return new Date(dateOnlyStr + 'T00:00:00').getTime();
   }
 
-  // --------------------------------------------------------------------------
-  // Common WHERE clauses
-  // --------------------------------------------------------------------------
-
-  protected transactionsWhere(filter?: {
-    type?: 'debit' | 'credit';
-    category?: string;
-    sender?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    search?: string;
-  }): string {
-    const parts: string[] = [];
-    if (filter?.type) {
-      parts.push(`t.type = '${filter.type}'`);
-    }
-    if (filter?.category) {
-      parts.push(`t.category = '${filter.category}'`);
-    }
-    if (filter?.sender) {
-      parts.push(`t.matched_sender = '${filter.sender}'`);
-    }
-    if (filter?.dateFrom) {
-      parts.push(`t.date >= '${filter.dateFrom}'`);
-    }
-    if (filter?.dateTo) {
-      parts.push(`t.date <= '${filter.dateTo}'`);
-    }
-    if (filter?.search) {
-      const q = filter.search.replace(/'/g, "''");
-      parts.push(`(t.merchant LIKE '%${q}%' OR t.description LIKE '%${q}%' OR t.payee LIKE '%${q}%')`);
-    }
-    return parts.length ? `WHERE ${parts.join(' AND ')}` : '';
-  }
 }

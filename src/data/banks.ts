@@ -3,8 +3,9 @@ import banks from './banks.json';
 export type BankRegistryEntry = (typeof banks)[number];
 
 export const normalizeSenderHeader = (sender: string): string => {
-  const compact = sender.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return compact.replace(/^[A-Z]{2}/, '').replace(/(?:S|T)$/, '');
+  const clean = sender.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const withoutOperator = clean.replace(/^[A-Z]{2}-/, '');
+  return withoutOperator.replace(/-[A-Z]$/, '').replace(/-/g, '');
 };
 
 export const findRegisteredBank = (sender: string): BankRegistryEntry | null => {
